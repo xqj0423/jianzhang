@@ -6,6 +6,12 @@ const empty:Ledger={version:1,initial:0,rows:[]};
 export function json(body:unknown,status=200){return Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});}
 export function validRow(r:any):r is Row {
   if (!r || typeof r.id!=='string' || r.id.length>150 || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(r.date) || !['收入','支出'].includes(r.type) || !Number.isSafeInteger(r.cents) || r.cents<=0 || r.cents>100000000000) return false;
+  if (r.fx !== undefined) {
+    const f=r.fx;
+    if(!f || !['HKD','USD'].includes(f.currency) || !Number.isSafeInteger(f.originalCents) || f.originalCents<=0 || f.originalCents>100000000000 || typeof f.rate!=='string' || !/^\d{1,7}(?:\.\d{1,8})?$/.test(f.rate) || typeof f.source!=='string' || !['ExchangeRate.fun','Frankfurter','手动输入'].includes(f.source) || typeof f.updatedAt!=='string' || f.updatedAt.length>30 || !Number.isFinite(Date.parse(f.updatedAt))) return false;
+    const [whole,fraction='']=f.rate.split('.'), numerator=BigInt(whole+fraction),denominator=10n**BigInt(fraction.length);
+    if(numerator===0n||numerator>1000000n*denominator||(BigInt(f.originalCents)*numerator+denominator/2n)/denominator!==BigInt(r.cents))return false;
+  }
   const d=new Date(r.date.replace(' ','T')+'Z');
   return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,19).replace('T',' ')===r.date&&['party','note','category','source','tx'].every(k=>typeof r[k]==='string'&&r[k].length<=2000);
 }

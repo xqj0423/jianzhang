@@ -170,3 +170,17 @@ test('resume upgrades an existing signed session without touching ledgers; inval
  assert.equal(forged.status,401);assert.equal(forged.headers.get('set-cookie'),null);
  assert.deepEqual([...documents],before);
 });
+
+test('foreign-currency metadata survives persistence and rejects malformed values',async()=>{
+ const fx={currency:'HKD',originalCents:10000,rate:'0.92345',source:'手动输入',updatedAt:'2026-11-14T12:00:00.000Z'};
+ const candidate={...row,id:'fx-fixture',cents:9235,fx};
+ assert.equal(store.validRow(candidate),true);
+ assert.equal(store.validRow({...candidate,fx:{...fx,currency:'XXX'}}),false);
+ assert.equal(store.validRow({...candidate,fx:{...fx,rate:'0'}}),false);
+ assert.equal(store.validRow({...candidate,fx:{...fx,originalCents:-1}}),false);
+ assert.equal(store.validRow({...candidate,fx:{...fx,source:'x'.repeat(1000)}}),false);
+ assert.equal(store.validRow({...candidate,cents:1}),false);
+ const uid=alice, revision=(await store.readLedger(uid)).revision;
+ assert.equal(await store.writeLedger(uid,{version:1,initial:0,rows:[candidate]},revision),true);
+ assert.deepEqual((await store.readLedger(uid)).db.rows[0].fx,fx);
+});
