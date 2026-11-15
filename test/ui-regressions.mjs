@@ -6,7 +6,7 @@ function fixture(html){
  const document={readyState:'loading',getElementById:element,addEventListener(){},querySelectorAll:()=>[],querySelector:()=>null,body:{classList:{add(){},remove(){}}}};
  const script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
  const factory=new Function('document','matchMedia','crypto','localStorage','window','navigator','requestAnimationFrame','cancelAnimationFrame','setTimeout','clearTimeout','Option','structuredClone',script+`
- return {openEntry,openDetails,editViewedEntry,submitEntry,confirmDelete,renderDetails,renderTrend,importIssuesCsv:typeof importIssuesCsv==='function'?importIssuesCsv:null,renderImportPreview:typeof renderImportPreview==='function'?renderImportPreview:null,setPlans(v){plans=v},
+ return {rowMarkup,openEntry,openDetails,editViewedEntry,submitEntry,confirmDelete,renderDetails,renderTrend,importIssuesCsv:typeof importIssuesCsv==='function'?importIssuesCsv:null,renderImportPreview:typeof renderImportPreview==='function'?renderImportPreview:null,setPlans(v){plans=v},
  configure(v){if(v.db)db=v.db;if(v.month)$('month').value=v.month;if(v.screen)activeScreen=v.screen;ready=true;busy=false;if(v.deleteId)deleteId=v.deleteId;},
  setSave(fn){save=fn},snapshot(){return structuredClone(db)},today:todayCN};
  `);
@@ -19,6 +19,12 @@ function fixture(html){
 const row=()=>({id:'fixture-row',date:'2026-02-12 12:30:37',type:'支出',cents:1234,party:'模拟商户',note:'',category:'餐饮',source:'手动',tx:''});
 const book=rows=>({version:1,initial:0,rows});
 export const uiCases=[
+ ['foreign amounts lead in rows and details with smaller RMB equivalent',async html=>{
+  const {api,element}=fixture(html);const fxrow={...row(),cents:9235,fx:{currency:'HKD',originalCents:10000,rate:'0.92345',source:'Frankfurter',updatedAt:'2026-11-14'}};api.configure({db:book([fxrow]),month:'2026-02'});
+  const markup=api.rowMarkup(fxrow);check(markup.includes('HK$100.00'),'original HKD amount missing');check(markup.includes('¥92.35'),'RMB equivalent missing');check(markup.indexOf('HK$100.00')<markup.lastIndexOf('¥92.35'),'RMB displayed before original');
+  api.openDetails(fxrow);check(element('recordAmount').textContent.includes('HK$100.00'),'details missing original');check(element('recordEquivalent').textContent.includes('¥92.35'),'details missing RMB');
+  const cny=api.rowMarkup(row());check(cny.includes('¥12.34')&&!cny.includes('折合'),'CNY display changed');
+ }],
  ['record details do not open editing or focus the amount',async html=>{
   const {api,element}=fixture(html);const original=book([row()]);api.configure({db:original,month:'2026-02'});api.openDetails(row());
   check(element('recordDialog').open,'details did not open');check(!element('entryDialog').open,'editor opened immediately');check(!element('eAmount').focused,'amount received focus');check(element('recordParty').textContent==='模拟商户','details missing party');check(element('recordDate').textContent===row().date,'details changed timestamp');
