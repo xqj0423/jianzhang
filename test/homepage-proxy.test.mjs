@@ -52,9 +52,22 @@ test('homepage and API share same-origin redirect rewriting with query and fragm
   }
 });
 
+test('API redirects resolve relative to the actual upstream request including its query',async()=>{
+  for(const [location,expected] of [
+    ['state','/api/state'],
+    ['?resume=0','/api/account?resume=0'],
+    ['#details','/api/account?resume=1#details']
+  ]) {
+    const handle=createHandler({upstream,fetchImpl:async()=>new Response(null,{status:302,headers:{Location:location}})});
+    const response=await handle(new Request(host+'/api/account?resume=1&ignored=yes'));
+    assert.equal(response.status,302);
+    assert.equal(response.headers.get('location'),expected);
+  }
+});
+
 test('homepage and API reject external, credential-bearing, and malformed redirects',async()=>{
   for(const path of ['/','/shortcut-help']) {
-    for(const location of ['https://other.example/','//other.example/','javascript:alert(1)','https://name:password@backend.example/','https://[']) {
+    for(const location of ['https://other.example/','//other.example/',upstream+'//other.example/','javascript:alert(1)','https://name:password@backend.example/','https://[']) {
       const handle=createHandler({upstream,fetchImpl:async()=>new Response(null,{status:302,headers:{Location:location,'Set-Cookie':session}})});
       const response=await handle(new Request(host+path));
       assert.equal(response.status,502,location);
